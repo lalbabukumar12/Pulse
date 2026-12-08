@@ -59,7 +59,7 @@ function seedStore(store: Store, clock: Clock): void {
   const asha: Listener = {
     id: "listener_asha",
     name: "Asha",
-    ratePerMinuteRupees: 10,
+    ratePerMinuteRupees: 1,
     online: true,
     createdAtMs: nowMs,
   };

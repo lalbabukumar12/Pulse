@@ -1,5 +1,12 @@
 import http from "node:http";
 import { requireAuth, requestOtp, verifyOtp } from "./auth.js";
+import {
+  endCall,
+  getCall,
+  heartbeatCall,
+  settleAllActiveCalls,
+  startCall,
+} from "./calls.js";
 import { Clock, systemClock } from "./clock.js";
 import { HttpError, readJsonObject, sendError, sendJson } from "./http.js";
 import { createStore, Store } from "./store.js";
@@ -10,6 +17,10 @@ export interface AppContext {
   store: Store;
   server: http.Server;
 }
+
+const CALL_ITEM_RE = /^\/calls\/([^/]+)$/;
+const CALL_HEARTBEAT_RE = /^\/calls\/([^/]+)\/heartbeat$/;
+const CALL_END_RE = /^\/calls\/([^/]+)\/end$/;
 
 async function handleRequest(
   req: http.IncomingMessage,
@@ -55,6 +66,38 @@ async function handleRequest(
     return;
   }
 
+  if (method === "POST" && path === "/calls") {
+    const user = requireAuth(req, store, clock);
+    const body = await readJsonObject(req);
+    const result = startCall(store, clock, user.id, body);
+    sendJson(res, result.created ? 201 : 200, result.call);
+    return;
+  }
+
+  const callItemMatch = CALL_ITEM_RE.exec(path);
+  if (method === "GET" && callItemMatch) {
+    const user = requireAuth(req, store, clock);
+    const callId = decodeURIComponent(callItemMatch[1]);
+    sendJson(res, 200, getCall(store, clock, user.id, callId));
+    return;
+  }
+
+  const heartbeatMatch = CALL_HEARTBEAT_RE.exec(path);
+  if (method === "POST" && heartbeatMatch) {
+    const user = requireAuth(req, store, clock);
+    const callId = decodeURIComponent(heartbeatMatch[1]);
+    sendJson(res, 200, heartbeatCall(store, clock, user.id, callId));
+    return;
+  }
+
+  const endMatch = CALL_END_RE.exec(path);
+  if (method === "POST" && endMatch) {
+    const user = requireAuth(req, store, clock);
+    const callId = decodeURIComponent(endMatch[1]);
+    sendJson(res, 200, endCall(store, clock, user.id, callId));
+    return;
+  }
+
   sendError(res, 404, "Not found");
 }
 
@@ -78,6 +121,15 @@ export function createAppServer(options?: {
       console.error("Unhandled request error:", err);
       sendError(res, 500, "Internal server error");
     });
+  });
+
+  const settleTimer = setInterval(() => {
+    settleAllActiveCalls(store, clock);
+  }, 1000);
+  settleTimer.unref();
+
+  server.on("close", () => {
+    clearInterval(settleTimer);
   });
 
   return { clock, store, server };

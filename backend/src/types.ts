@@ -39,7 +39,12 @@ export interface Session {
   expiresAtMs: number;
 }
 
-export type CallStatus = "ringing" | "active" | "ended";
+export type CallStatus = "active" | "ended";
+
+export type CallEndReason =
+  | "hangup"
+  | "insufficient_balance"
+  | "heartbeat_timeout";
 
 export interface Call {
   id: string;
@@ -48,7 +53,8 @@ export interface Call {
   status: CallStatus;
   ratePerMinuteRupees: Rupees;
   startedAtMs: number;
-  answeredAtMs: number | null;
+  lastHeartbeatMs: number;
   endedAtMs: number | null;
-  billedRupees: Rupees;
+  endReason: CallEndReason | null;
+  billedMinutes: number;
 }
